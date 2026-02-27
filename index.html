@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Grade 7 Python Worksheet (Safe)</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:#f7f7fb;color:#111827}
+    header{padding:14px 16px;position:sticky;top:0;background:#f7f7fb;border-bottom:1px solid #e5e7eb}
+    .wrap{max-width:980px;margin:0 auto}
+    h1{margin:0;font-size:18px}
+    .sub{color:#6b7280;font-size:12px;margin-top:4px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+    button{border:1px solid #e5e7eb;background:#fff;padding:8px 12px;border-radius:10px;font-weight:700;cursor:pointer}
+    button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    main{padding:14px 16px}
+    .card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px;margin-bottom:12px}
+    .muted{color:#6b7280;font-size:12px}
+    .qtitle{font-weight:800;color:#6b7280;font-size:12px;letter-spacing:.3px}
+    .marks{float:right;border:1px solid #e5e7eb;border-radius:999px;padding:4px 8px;color:#6b7280;font-size:12px}
+    .prompt{margin-top:6px;line-height:1.45}
+    textarea{width:100%;min-height:200px;margin-top:10px;border:1px solid #e5e7eb;border-radius:12px;padding:10px;
+      font-family:ui-monospace, Menlo, Consolas, monospace;font-size:13px;line-height:1.35;background:#0b1020;color:#e5e7eb}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+    @media(max-width:860px){.grid2{grid-template-columns:1fr}}
+    .panel{border:1px solid #e5e7eb;border-radius:12px;padding:10px;background:#fafafa}
+    .out{white-space:pre-wrap;font-family:ui-monospace, Menlo, Consolas, monospace;font-size:12px;line-height:1.35}
+    .tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:6px 10px;border-radius:999px;border:1px solid #e5e7eb;background:#fff;margin-right:8px;margin-top:6px}
+    .dot{width:8px;height:8px;border-radius:999px;background:#6b7280;display:inline-block}
+    .good .dot{background:#16a34a}
+    .bad .dot{background:#dc2626}
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Grade 7 — Python Interactive Coding Worksheet</h1>
+    <div class="sub">Click Load Python once, then Run & Mark on each question.</div>
+    <div class="row">
+      <button class="primary" id="loadPyBtn">Load Python</button>
+      <button id="selfTestBtn" disabled>Self-test (1+1)</button>
+      <span class="muted" id="statusText">Status: Not loaded</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="card">
+      <div class="qtitle">DEBUG LOG (teacher)</div>
+      <div class="out" id="log">—</div>
+    </div>
+
+    <div id="questions"></div>
+  </div>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  var logEl = document.getElementById("log");
+  function log(msg){
+    console.log(msg);
+    if(logEl.textContent === "—") logEl.textContent = "";
+    logEl.textContent += msg + "\n";
+  }
+  window.addEventListener("error", function(e){
+    log("JS ERROR: " + (e.message || "unknown") + " @ " + (e.filename || "") + ":" + (e.lineno || ""));
+  });
+
+  var statusText = document.getElementById("statusText");
+  var loadBtn = document.getElementById("loadPyBtn");
+  var selfTestBtn = document.getElementById("selfTestBtn");
+
+  var pyodide = null;
+
+  function loadScript(src){
+    return new Promise(function(resolve, reject){
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = resolve;
+      s.onerror = function(){ reject(new Error("Failed to load: " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  async function loadPyodideOnce(){
+    if(pyodide) return pyodide;
+    statusText.textContent = "Status: Loading…";
+    log("Loading pyodide...");
+
+    var candidates = [
+      { js: "https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js", indexURL: "https://cdn.jsdelivr.net/pyodide/v0.24.1/full/" },
+      { js: "https://unpkg.com/pyodide@0.24.1/pyodide.js", indexURL: "https://unpkg.com/pyodide@0.24.1/" }
+    ];
+
+    var lastErr = null;
+    for(var i=0;i<candidates.length;i++){
+      var c = candidates[i];
+      try{
+        log("Trying: " + c.js);
+        await loadScript(c.js);
+        pyodide = await window.loadPyodide({ indexURL: c.indexURL });
+        statusText.textContent = "Status: Python loaded ✅";
+        log("Pyodide loaded ✅");
+        return pyodide;
+      }catch(e){
+        lastErr = e;
+        log("Failed: " + e.message);
+      }
+    }
+    statusText.textContent = "Status: Failed ❌";
+    throw lastErr || new Error("Could not load Pyodide");
+  }
+
+  function normalize(s){
+    return String(s || "").trim().replace(/\r\n/g, "\n");
+  }
+
+  function countMatches(str, regex){
+    var m = str.match(regex);
+    return m ? m.length : 0;
+  }
+
+  function estimateMarks(maxMarks, passCount, totalTests, okN, checksN){
+    var testPart = totalTests ? (passCount/totalTests) : 0;
+    var structPart = checksN ? (okN/checksN) : 0;
+    var score = Math.round(maxMarks * (0.6*testPart + 0.4*structPart));
+    return Math.max(0, Math.min(maxMarks, score));
+  }
+
+  var QUESTIONS = [
+    {
+      id: "q1",
+      title: "Hello + Name",
+      marks: 3,
+      prompt: "Ask the user for their name, then print exactly: Hello, NAME!",
+      starter: "# Q1\nname = input(\"Enter your name: \")\n# TODO: print the required sentence",
+      tests: [{ inputs: ["Amina"], expected: "Hello, Amina!" }],
+      checks: [
+        { label:"Uses input()", test: function(code){ return /input\s*\(/.test(code); } },
+        { label:"Uses print()", test: function(code){ return /print\s*\(/.test(code); } }
+      ]
+    },
+    {
+      id: "q2",
+      title: "Age in 1 year",
+      marks: 4,
+      prompt: "Ask for age (whole number). Convert to int, add 1, then print exactly: Next year you will be X",
+      starter: "# Q2\nage = input(\"Enter your age: \")\n# TODO: convert to int, add 1, print the sentence",
+      tests: [{ inputs: ["12"], expected: "Next year you will be 13" }],
+      checks: [
+        { label:"Uses int()", test: function(code){ return /\bint\s*\(/.test(code); } },
+        { label:"Adds 1", test: function(code){ return /\+\s*1\b/.test(code); } },
+        { label:"Uses print()", test: function(code){ return /print\s*\(/.test(code); } }
+      ]
+    },
+    {
+      id: "q3",
+      title: "Selection: Is it hot?",
+      marks: 4,
+      prompt: "Ask for temperature (whole number). If temp >= 30 print: It's hot else print: Not hot",
+      starter: "# Q3\ntemp = int(input(\"Temperature (°C): \"))\n# TODO: if/else",
+      tests: [
+        { inputs: ["32"], expected: "It's hot" },
+        { inputs: ["18"], expected: "Not hot" }
+      ],
+      checks: [
+        { label:"Uses if", test: function(code){ return /\bif\b/.test(code); } },
+        { label:"Uses else", test: function(code){ return /\belse\b/.test(code); } },
+        { label:"Checks >= 30", test: function(code){ return />=\s*30/.test(code); } }
+      ]
+    },
+    {
+      id: "q4",
+      title: "Elif ladder: Letter grade",
+      marks: 5,
+      prompt: "Ask for mark out of 100. Print A (80+), B (60-79), C (40-59), R (<40). Use if/elif/else.",
+      starter: "# Q4\nmark = int(input(\"Mark out of 100: \"))\n# TODO: if/elif/else",
+      tests: [
+        { inputs: ["83"], expected: "A" },
+        { inputs: ["64"], expected: "B" },
+        { inputs: ["41"], expected: "C" },
+        { inputs: ["12"], expected: "R" }
+      ],
+      checks: [
+        { label:"Uses if", test: function(code){ return /\bif\b/.test(code); } },
+        { label:"Uses elif", test: function(code){ return /\belif\b/.test(code); } },
+        { label:"Uses else", test: function(code){ return /\belse\b/.test(code); } }
+      ]
+    },
+    {
+      id: "q5",
+      title: "Nested selection: Ice cream + topping (Hardest)",
+      marks: 6,
+      prompt: "Ask for ice cream (vanilla/chocolate) then topping (sprinkles/nuts). Must use nested if. Print exactly: You chose ICECREAM ice cream with TOPPING!",
+      starter:
+"# Q5 (Nested if required)\nice = input(\"Ice cream (vanilla/chocolate): \").strip().lower()\ntop = input(\"Topping (sprinkles/nuts): \").strip().lower()\n\n# TODO: nested if and print required sentence",
+      tests: [
+        { inputs: ["vanilla","sprinkles"], expected: "You chose vanilla ice cream with sprinkles!" },
+        { inputs: ["chocolate","nuts"], expected: "You chose chocolate ice cream with nuts!" }
+      ],
+      checks: [
+        { label:"Uses nested if", test: function(code){
+            var ifCount = countMatches(code, /\bif\b/g);
+            var indentedIf = /[\n\r]\s{2,}\bif\b/.test(code);
+            return ifCount >= 2 && indentedIf;
+        }},
+        { label:"Uses input() twice", test: function(code){ return countMatches(code, /input\s*\(/g) >= 2; } },
+        { label:"Uses print()", test: function(code){ return /print\s*\(/.test(code); } }
+      ]
+    }
+  ];
+
+  function render(){
+    var host = document.getElementById("questions");
+    host.innerHTML = "";
+
+    for(var i=0;i<QUESTIONS.length;i++){
+      var q = QUESTIONS[i];
+
+      var card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML =
+        '<div class="qtitle">QUESTION ' + (i+1) + ' • ' + q.title +
+        '<span class="marks">' + q.marks + ' marks</span></div>' +
+        '<div class="prompt">' + q.prompt + '</div>' +
+        '<div class="grid2">' +
+          '<div>' +
+            '<textarea id="' + q.id + '_code"></textarea>' +
+            '<div class="row">' +
+              '<button class="primary" id="' + q.id + '_run" disabled>Run & Mark</button>' +
+              '<button id="' + q.id + '_reset">Reset</button>' +
+              '<span class="muted" id="' + q.id + '_status">Python not loaded</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="panel">' +
+            '<div class="qtitle">FEEDBACK</div>' +
+            '<div id="' + q.id + '_tags"></div>' +
+            '<div class="out" id="' + q.id + '_out">—</div>' +
+          '</div>' +
+        '</div>';
+
+      host.appendChild(card);
+
+      document.getElementById(q.id + "_code").value = q.starter;
+    }
+  }
+
+  function setEnabled(enabled){
+    for(var i=0;i<QUESTIONS.length;i++){
+      var q = QUESTIONS[i];
+      document.getElementById(q.id + "_run").disabled = !enabled;
+      document.getElementById(q.id + "_status").textContent = enabled ? "Python loaded ✅" : "Python not loaded";
+    }
+  }
+
+  function buildTags(q, code, passCount){
+    var tagsEl = document.getElementById(q.id + "_tags");
+    tagsEl.innerHTML = "";
+
+    var okN = 0;
+    for(var i=0;i<q.checks.length;i++){
+      if(q.checks[i].test(code)) okN++;
+    }
+
+    var totalTests = q.tests.length;
+    var checksN = q.checks.length;
+    var est = estimateMarks(q.marks, passCount, totalTests, okN, checksN);
+
+    function addTag(text, ok){
+      var d = document.createElement("div");
+      d.className = "tag " + (ok ? "good" : "bad");
+      d.innerHTML = '<span class="dot"></span>' + text;
+      tagsEl.appendChild(d);
+    }
+
+    addTag("Tests: " + passCount + "/" + totalTests, passCount === totalTests);
+    addTag("Structure: " + okN + "/" + checksN, okN === checksN);
+    addTag("Estimated: " + est + "/" + q.marks, est === q.marks);
+  }
+
+  async function runAndMark(q){
+    var code = document.getElementById(q.id + "_code").value;
+    var outEl = document.getElementById(q.id + "_out");
+    outEl.textContent = "Running…";
+
+    if(!pyodide){
+      outEl.textContent = "Python not loaded. Click Load Python first.";
+      return;
+    }
+
+    var passed = 0;
+    var feedback = [];
+
+    for(var t=0;t<q.tests.length;t++){
+      var test = q.tests[t];
+      var inputs = test.inputs.map(String);
+      var expected = String(test.expected);
+
+      var harness =
+"import builtins, sys, io\n" +
+"__inputs = " + JSON.stringify(inputs) + "\n" +
+"def __fake_input(prompt=\"\"):\n" +
+"    return __inputs.pop(0) if __inputs else \"\"\n" +
+"builtins.input = __fake_input\n" +
+"__buf = io.StringIO()\n" +
+"sys.stdout = __buf\n";
+
+      try{
+        var result = await pyodide.runPythonAsync(
+          harness + "\n" + code + "\n" +
+          "sys.stdout = sys.__stdout__\n" +
+          "__buf.getvalue()\n"
+        );
+
+        var got = normalize(result);
+        var exp = normalize(expected);
+
+        if(got === exp){
+          passed++;
+          feedback.push("Test " + (t+1) + ": ✅ Passed");
+        }else{
+          feedback.push("Test " + (t+1) + ": ❌ Expected: " + exp + "\n         Got:      " + (got || "(no output)"));
+        }
+      }catch(e){
+        feedback.push("Test " + (t+1) + ": ❌ Error\n" + String(e));
+      }
+    }
+
+    buildTags(q, code, passed);
+    outEl.textContent = feedback.join("\n\n");
+  }
+
+  function wire(){
+    for(var i=0;i<QUESTIONS.length;i++){
+      (function(q){
+        document.getElementById(q.id + "_reset").addEventListener("click", function(){
+          document.getElementById(q.id + "_code").value = q.starter;
+          document.getElementById(q.id + "_out").textContent = "—";
+          document.getElementById(q.id + "_tags").innerHTML = "";
+        });
+        document.getElementById(q.id + "_run").addEventListener("click", function(){
+          runAndMark(q);
+        });
+      })(QUESTIONS[i]);
+    }
+  }
+
+  // initial render
+  render();
+  wire();
+  setEnabled(false);
+  log("Page loaded. Questions rendered ✅");
+
+  // buttons
+  loadBtn.addEventListener("click", async function(){
+    log("Load Python clicked.");
+    loadBtn.disabled = true;
+    loadBtn.textContent = "Loading…";
+    try{
+      await loadPyodideOnce();
+      loadBtn.textContent = "Python loaded ✅";
+      selfTestBtn.disabled = false;
+      setEnabled(true);
+    }catch(e){
+      loadBtn.disabled = false;
+      loadBtn.textContent = "Load Python";
+      alert(String(e));
+      setEnabled(false);
+    }
+  });
+
+  selfTestBtn.addEventListener("click", async function(){
+    try{
+      var r = await pyodide.runPythonAsync("1+1");
+      alert("Self-test OK: " + r);
+      log("Self-test OK: " + r);
+    }catch(e){
+      alert("Self-test failed: " + e);
+      log("Self-test failed: " + e);
+    }
+  });
+});
+</script>
+
+</body>
+</html>
